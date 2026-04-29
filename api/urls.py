@@ -1,7 +1,6 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include, re_path
 from . import views
-from django.conf.urls import url, include
 from rest_framework import routers
 
 
@@ -14,10 +13,10 @@ router.register('todo', views.ToDoViewSets, basename='todo')
 
 urlpatterns = [
     # home page route
-    url(r'^$',views.index, name='home'),
+    re_path(r'^$',views.index, name='home'),
 
     # route todo query api
-    url('api/', include(router.urls)),
+    path('api/', include(router.urls)),
 
     # user registration api route
     path('register/', views.RegisterUserView.as_view()),

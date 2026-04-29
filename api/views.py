@@ -19,6 +19,7 @@ from datetime import datetime
 from django.utils.timezone import now
 from django.utils import timezone
 from rest_framework import filters
+from rest_framework.decorators import action
 
 
 class ToDoViewSets(viewsets.ModelViewSet):
@@ -31,7 +32,14 @@ class ToDoViewSets(viewsets.ModelViewSet):
     filter_backends = (filters.SearchFilter,)
 
     def get_queryset(self):
-        return ToDos.objects.filter(user=self.request.user)
+        queryset = ToDos.objects.filter(user=self.request.user)
+        completed = self.request.query_params.get('completed', None)
+        if completed is not None:
+            if completed.lower() in ['true', '1']:
+                queryset = queryset.filter(completed=True)
+            elif completed.lower() in ['false', '0']:
+                queryset = queryset.filter(completed=False)
+        return queryset
 
     def create(self, request, *args, **kwargs):
         # request.data[] = 
@@ -52,7 +60,42 @@ class ToDoViewSets(viewsets.ModelViewSet):
 
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['post'], url_path='batch-complete')
+    def batch_complete(self, request):
+        todo_ids = request.data.get('ids', [])
+        if not todo_ids:
+            return Response(
+                {'error': 'No todo IDs provided'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        todos = self.get_queryset().filter(id__in=todo_ids)
+        updated_count = todos.update(
+            completed=True,
+            datecompleted=timezone.now()
+        )
+        
+        return Response({
+            'message': f'Successfully completed {updated_count} todos',
+            'updated_count': updated_count
+        }, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['post'], url_path='batch-delete')
+    def batch_delete(self, request):
+        todo_ids = request.data.get('ids', [])
+        if not todo_ids:
+            return Response(
+                {'error': 'No todo IDs provided'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        todos = self.get_queryset().filter(id__in=todo_ids)
+        deleted_count, _ = todos.delete()
+        
+        return Response({
+            'message': f'Successfully deleted {deleted_count} todos',
+            'deleted_count': deleted_count
+        }, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])

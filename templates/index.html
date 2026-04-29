@@ -124,6 +124,20 @@
             <label for="searchinput" class="mr-4">Search ToDo</label>
             <input type="text" name="seach" id="searchinput" oninput="searchThis(event)">
         </div>
+        <div class="text-center card py-2">
+            <label class="mr-4">Filter:</label>
+            <button type="button" class="btn btn-outline-secondary mr-2" onclick="filterTodos('all')" id="filter-all">All</button>
+            <button type="button" class="btn btn-outline-secondary mr-2" onclick="filterTodos('active')" id="filter-active">Active</button>
+            <button type="button" class="btn btn-outline-secondary" onclick="filterTodos('completed')" id="filter-completed">Completed</button>
+        </div>
+        <div class="text-center card py-2" id="batchActions" style="display: none;">
+            <label class="mr-4">
+                <input type="checkbox" id="selectAll" onchange="toggleSelectAll()"> 全选
+            </label>
+            <button type="button" class="btn btn-success mr-2" onclick="batchComplete()">批量完成</button>
+            <button type="button" class="btn btn-danger" onclick="batchDelete()">批量删除</button>
+            <span id="selectedCount" class="ml-4 text-muted">已选择 0 项</span>
+        </div>
         <div id="todoArea" class="list-group"></div>
     </div>
     </div>
@@ -136,11 +150,28 @@
 
         const url = "/api/todo/"
         var todoList;
+        var currentFilter = 'all';
+        var currentSearch = undefined;
+        var selectedTodoIds = new Set();
 
 
         function searchThis(event){
             event.preventDefault()
-            createToDoList(event.target.value)
+            currentSearch = event.target.value || undefined
+            createToDoList(currentSearch)
+        }
+
+
+        function filterTodos(filterType) {
+            currentFilter = filterType;
+            document.querySelectorAll('[id^="filter-"]').forEach(btn => {
+                btn.classList.remove('active', 'btn-primary');
+                btn.classList.add('btn-outline-secondary');
+            });
+            const activeBtn = document.getElementById('filter-' + filterType);
+            activeBtn.classList.remove('btn-outline-secondary');
+            activeBtn.classList.add('active', 'btn-primary');
+            createToDoList(currentSearch);
         }
 
 
@@ -211,7 +242,16 @@
 
         // GET request, list all todos
         function createToDoList(searchparams) {
-            let slug = searchparams!=undefined ? `?search=${searchparams}` : ''
+            let params = []
+            if (searchparams!=undefined) {
+                params.push(`search=${searchparams}`)
+            }
+            if (currentFilter === 'active') {
+                params.push('completed=false')
+            } else if (currentFilter === 'completed') {
+                params.push('completed=true')
+            }
+            let slug = params.length > 0 ? '?' + params.join('&') : ''
             fetch(url+slug).then(res => res.json()).then(function (data) {
                 var txt = ''
                 todoList = []
@@ -226,9 +266,13 @@
                     txt += `<div class='list-group-item todoitem ${item.completed ? "checked" : ""}'>
                             <div class="inforow">
                                 <div class="check-container">
-                                    <input type="checkbox" onclick='checkToDo(${item.id})' class="checkbox" ${item.completed ? "checked" : ""}>
+                                    <input type="checkbox" 
+                                           class="checkbox todo-checkbox" 
+                                           data-todo-id="${item.id}"
+                                           onchange='toggleSelectTodo(${item.id}, this)'
+                                           ${selectedTodoIds.has(item.id) ? "checked" : ""}>
                                 </div>
-                                <label class="todotext">
+                                <label class="todotext" style="cursor: pointer;" onclick="checkToDo(${item.id})">
                                     <div class='h6 d-inline'>
                                         ${'!'.repeat(item.priority)}
                                         ${item.title}
@@ -251,7 +295,105 @@
         createToDoList()
 
 
+        function toggleSelectTodo(id, checkbox) {
+            if (checkbox.checked) {
+                selectedTodoIds.add(id);
+            } else {
+                selectedTodoIds.delete(id);
+            }
+            updateSelectedCount();
+        }
 
+        function toggleSelectAll() {
+            const selectAllCheckbox = document.getElementById('selectAll');
+            const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
+            
+            if (selectAllCheckbox.checked) {
+                todoCheckboxes.forEach(checkbox => {
+                    checkbox.checked = true;
+                    selectedTodoIds.add(parseInt(checkbox.dataset.todoId));
+                });
+            } else {
+                todoCheckboxes.forEach(checkbox => {
+                    checkbox.checked = false;
+                });
+                selectedTodoIds.clear();
+            }
+            updateSelectedCount();
+        }
+
+        function updateSelectedCount() {
+            const batchActionsDiv = document.getElementById('batchActions');
+            const selectedCountSpan = document.getElementById('selectedCount');
+            
+            selectedCountSpan.textContent = `已选择 ${selectedTodoIds.size} 项`;
+            
+            if (selectedTodoIds.size > 0) {
+                batchActionsDiv.style.display = 'block';
+            } else {
+                batchActionsDiv.style.display = 'none';
+            }
+            
+            const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
+            const selectAllCheckbox = document.getElementById('selectAll');
+            if (todoCheckboxes.length > 0 && selectedTodoIds.size === todoCheckboxes.length) {
+                selectAllCheckbox.checked = true;
+            } else {
+                selectAllCheckbox.checked = false;
+            }
+        }
+
+        function batchComplete() {
+            if (selectedTodoIds.size === 0) {
+                alert('请先选择要完成的 Todo');
+                return;
+            }
+            
+            fetch(url + 'batch-complete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({
+                    'ids': Array.from(selectedTodoIds)
+                })
+            }).then(function (response) {
+                if (response.status == 200) {
+                    selectedTodoIds.clear();
+                    updateSelectedCount();
+                    createToDoList();
+                }
+            });
+        }
+
+        function batchDelete() {
+            if (selectedTodoIds.size === 0) {
+                alert('请先选择要删除的 Todo');
+                return;
+            }
+            
+            if (!confirm(`确定要删除选中的 ${selectedTodoIds.size} 个 Todo 吗？`)) {
+                return;
+            }
+            
+            fetch(url + 'batch-delete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({
+                    'ids': Array.from(selectedTodoIds)
+                })
+            }).then(function (response) {
+                if (response.status == 200) {
+                    selectedTodoIds.clear();
+                    updateSelectedCount();
+                    createToDoList();
+                }
+            });
+        }
 
 
         // PUT request , modify a entry 
