@@ -130,12 +130,12 @@
             <button type="button" class="btn btn-outline-secondary mr-2" onclick="filterTodos('active')" id="filter-active">Active</button>
             <button type="button" class="btn btn-outline-secondary" onclick="filterTodos('completed')" id="filter-completed">Completed</button>
         </div>
-        <div class="text-center card py-2" id="batchActions" style="display: none;">
+        <div class="text-center card py-2" id="batchActions">
             <label class="mr-4">
                 <input type="checkbox" id="selectAll" onchange="toggleSelectAll()"> 全选
             </label>
-            <button type="button" class="btn btn-success mr-2" onclick="batchComplete()">批量完成</button>
-            <button type="button" class="btn btn-danger" onclick="batchDelete()">批量删除</button>
+            <button type="button" class="btn btn-success mr-2" onclick="batchComplete()" id="batchCompleteBtn" disabled>批量完成</button>
+            <button type="button" class="btn btn-danger" onclick="batchDelete()" id="batchDeleteBtn" disabled>批量删除</button>
             <span id="selectedCount" class="ml-4 text-muted">已选择 0 项</span>
         </div>
         <div id="todoArea" class="list-group"></div>
@@ -323,15 +323,18 @@
         }
 
         function updateSelectedCount() {
-            const batchActionsDiv = document.getElementById('batchActions');
             const selectedCountSpan = document.getElementById('selectedCount');
+            const batchCompleteBtn = document.getElementById('batchCompleteBtn');
+            const batchDeleteBtn = document.getElementById('batchDeleteBtn');
             
             selectedCountSpan.textContent = `已选择 ${selectedTodoIds.size} 项`;
             
             if (selectedTodoIds.size > 0) {
-                batchActionsDiv.style.display = 'block';
+                batchCompleteBtn.disabled = false;
+                batchDeleteBtn.disabled = false;
             } else {
-                batchActionsDiv.style.display = 'none';
+                batchCompleteBtn.disabled = true;
+                batchDeleteBtn.disabled = true;
             }
             
             const todoCheckboxes = document.querySelectorAll('.todo-checkbox');
